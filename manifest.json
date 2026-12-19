@@ -1,0 +1,31 @@
+{
+  "id": "./",
+  "name": "The D-Saver — 6-Car Switching Puzzle",
+  "short_name": "D-Saver",
+  "description": "Standalone vanilla HTML/CSS/JS D-Saver model railroad 6-car switching puzzle, operating session log, consist generator, and rolling stock roster.",
+  "theme_color": "#16222f",
+  "background_color": "#f3f1eb",
+  "display": "standalone",
+  "start_url": "./",
+  "scope": "./",
+  "icons": [
+    {
+      "src": "./pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./pwa-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
