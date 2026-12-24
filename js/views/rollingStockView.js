@@ -22,6 +22,7 @@ window.DSaver = window.DSaver || {};
     let addName = "";
     let addColorCode = 1;
     let addImageUrl = "";
+    let addImageName = "";
 
     let isEditing = false;
     let draftLocos = [];
@@ -32,6 +33,7 @@ window.DSaver = window.DSaver || {};
     let nameDraft = "";
     let deleteAllStep = null; // null | 'confirm' | 'export'
     let importStep = null; // null | 'confirm' | 'export'
+    let imagePrompt = null; // null | { kind: 'add' } | { kind: 'replace', target }
     let pendingImport = null; // { parsed, fileName, scope }
     let feedback = null;
     let imageTarget = null;
@@ -43,6 +45,7 @@ window.DSaver = window.DSaver || {};
       if (e.key === "Escape") {
         if (deleteAllStep) { deleteAllStep = null; render(lastRoot, lastCtx); }
         else if (importStep) { importStep = null; pendingImport = null; render(lastRoot, lastCtx); }
+        else if (imagePrompt) { imagePrompt = null; render(lastRoot, lastCtx); }
       }
     }
     window.addEventListener("keydown", onKeyDown);
@@ -292,6 +295,21 @@ window.DSaver = window.DSaver || {};
         }
       }
 
+      let imagePromptModalHtml = "";
+      if (imagePrompt) {
+        imagePromptModalHtml =
+          `<div class="modal-backdrop" id="stock-img-prompt-backdrop">` +
+          `  <div class="card modal-card" id="stock-img-prompt-card" style="max-width:440px;">` +
+          `    <h3 class="section-title" style="margin-bottom:0.5rem;">${icon("image", 18)} Image Format Guidelines</h3>` +
+          `    <p style="margin:0 0 1rem; font-size:0.86rem; color:var(--text-muted); line-height:1.5;">For best results use an 11x3 format PNG image (for example 330x90 or 198x54) with a transparent background.</p>` +
+          `    <div style="display:flex; gap:0.5rem; justify-content:flex-end; flex-wrap:wrap;">` +
+          `      <button type="button" class="btn btn-sm" id="stock-img-prompt-cancel">Cancel</button>` +
+          `      <button type="button" class="btn btn-primary btn-sm" id="stock-img-prompt-continue">Continue</button>` +
+          `    </div>` +
+          `  </div>` +
+          `</div>`;
+      }
+
       root.innerHTML =
         `<input type="file" id="stock-replace-img-file" accept="image/*" style="display:none;" />` +
         `<input type="file" id="stock-import-json-file" accept=".json,application/json" style="display:none;" />` +
@@ -306,10 +324,10 @@ window.DSaver = window.DSaver || {};
         `    </div>` +
         `    <div style="display:flex; gap:0.45rem; flex-wrap:wrap; align-items:center;">` +
         (!isEditing
-          ? `<button type="button" class="btn btn-primary btn-sm" id="stock-toggle-add">${icon("plus", 15)} ${showAddForm ? "Close" : "Add Rolling Stock"}</button>` +
-            `<button type="button" class="btn btn-sm" id="stock-edit-btn">${icon("pencil", 14)} Edit Rolling Stock</button>`
-          : `<button type="button" class="btn btn-sm" id="stock-export-btn">${icon("download", 14)} Export JSON</button>` +
-            `<button type="button" class="btn btn-sm" id="stock-import-btn">${icon("upload", 14)} Import JSON</button>` +
+          ? `<button type="button" class="btn btn-primary btn-sm" id="stock-toggle-add" title="${showAddForm ? "Close the Add Rolling Stock form" : "Add a new locomotive or freight car to the roster"}">${icon("plus", 15)} ${showAddForm ? "Close" : "Add Rolling Stock"}</button>` +
+            `<button type="button" class="btn btn-sm" id="stock-edit-btn" title="Rename units, replace images, move units to storage, retire/rehire, or import/export rolling stock">${icon("pencil", 14)} Edit Rolling Stock</button>`
+          : `<button type="button" class="btn btn-sm" id="stock-export-btn" title="Download a JSON backup of all rolling stock and operating sessions">${icon("download", 14)} Export JSON</button>` +
+            `<button type="button" class="btn btn-sm" id="stock-import-btn" title="Load rolling stock and/or operating sessions from a JSON backup file">${icon("upload", 14)} Import JSON</button>` +
             `<button type="button" class="btn btn-sm btn-danger-outline" id="stock-delete-all-btn" ${draftLocos.length === 0 && draftCars.length === 0 && sessions.length === 0 ? "disabled" : ""}>${icon("trash", 14)} Delete all Rolling Stock</button>` +
             `<button type="button" class="btn btn-sm" id="stock-undo-btn" ${undoStack.length === 0 ? "disabled" : ""}>${icon("undo", 14)} Undo${undoStack.length > 0 ? ` (${undoStack.length})` : ""}</button>` +
             `<button type="button" class="btn btn-success btn-sm" id="stock-save-btn">${icon("check", 14)} Save</button>` +
@@ -329,7 +347,14 @@ window.DSaver = window.DSaver || {};
               ? `<label style="display:grid; gap:0.25rem; font-size:0.8rem; font-weight:600;">Color Family<select class="select" id="add-color">${Object.keys(COLOR_PALETTE).map(function (c) { return `<option value="${c}" ${Number(c) === addColorCode ? "selected" : ""}>${COLOR_PALETTE[c].name}</option>`; }).join("")}</select></label>`
               : "") +
             `  <label style="display:grid; gap:0.25rem; font-size:0.8rem; font-weight:600;">Road / Car Name<input type="text" class="input" id="add-name" placeholder="${addKind === "loco" ? "e.g. UP 4014" : "e.g. BNSF Boxcar"}" value="${escapeHtml(addName)}" required /></label>` +
-            `  <label style="display:grid; gap:0.25rem; font-size:0.8rem; font-weight:600;">Side-View PNG (optional)<input type="file" id="add-image-file" accept="image/*" style="font-size:0.76rem;" /></label>` +
+            `  <div style="display:grid; gap:0.25rem; font-size:0.8rem; font-weight:600;">` +
+            `    <span>Side-View PNG (optional)</span>` +
+            `    <div style="display:flex; align-items:center; gap:0.45rem; min-height:34px;">` +
+            `      <button type="button" class="btn btn-sm" id="add-image-choose-btn">Choose File</button>` +
+            `      <span style="font-size:0.75rem; font-weight:400; color:var(--text-muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:160px;" title="${escapeHtml(addImageName || "")}">${escapeHtml(addImageName || "No file chosen")}</span>` +
+            `    </div>` +
+            `    <input type="file" id="add-image-file" accept="image/*" style="display:none;" />` +
+            `  </div>` +
             `  <button type="submit" class="btn btn-success">Save Unit</button>` +
             `</form>`
           : "") +
@@ -338,7 +363,8 @@ window.DSaver = window.DSaver || {};
         colorSectionsHtml +
         retiredSectionHtml +
         deleteModalHtml +
-        importModalHtml;
+        importModalHtml +
+        imagePromptModalHtml;
 
       // Focus inline rename input if open
       const renameInput = root.querySelector("#stock-rename-input");
@@ -426,11 +452,22 @@ window.DSaver = window.DSaver || {};
         const addColorEl = root.querySelector("#add-color");
         if (addColorEl) addColorEl.addEventListener("change", function (e) { addColorCode = Number(e.target.value); });
         root.querySelector("#add-name").addEventListener("input", function (e) { addName = e.target.value; });
+        root.querySelector("#add-image-choose-btn").addEventListener("click", function () {
+          imagePrompt = { kind: "add" };
+          render(root, ctx);
+        });
         root.querySelector("#add-image-file").addEventListener("change", function (e) {
           const file = e.target.files && e.target.files[0];
+          e.target.value = "";
           if (!file) return;
+          addImageName = file.name;
           const reader = new FileReader();
-          reader.onload = function () { if (typeof reader.result === "string") addImageUrl = reader.result; };
+          reader.onload = function () {
+            if (typeof reader.result === "string") {
+              addImageUrl = reader.result;
+              render(root, ctx);
+            }
+          };
           reader.readAsDataURL(file);
         });
         addForm.addEventListener("submit", function (e) {
@@ -441,7 +478,7 @@ window.DSaver = window.DSaver || {};
             const fallback = (locomotives[0] && locomotives[0].imageUrl) || NULL_LOCOMOTIVE.imageUrl;
             const nextNum = Math.max(0, ...locomotives.map(function (l) { return l.number; })) + 1;
             const finalImg = addImageUrl || fallback;
-            addName = ""; addImageUrl = ""; showAddForm = false;
+            addName = ""; addImageUrl = ""; addImageName = ""; showAddForm = false;
             callbacks.onAddLocomotive({ id: `L${nextNum}`, number: nextNum, name: trimmed, imageUrl: finalImg });
           } else {
             const same = freightCars.filter(function (c) { return c.colorCode === addColorCode; });
@@ -450,7 +487,7 @@ window.DSaver = window.DSaver || {};
             const nextIdx = Math.max(0, ...same.map(function (c) { return c.indexInColor; })) + 1;
             const pal = COLOR_PALETTE[addColorCode];
             const finalImg = addImageUrl || fallback;
-            addName = ""; addImageUrl = ""; showAddForm = false;
+            addName = ""; addImageUrl = ""; addImageName = ""; showAddForm = false;
             callbacks.onAddFreightCar({ code: addColorCode * 100 + nextIdx, colorCode: addColorCode, colorId: pal.id, colorName: pal.name, indexInColor: nextIdx, name: trimmed, imageUrl: finalImg });
           }
         });
@@ -479,8 +516,9 @@ window.DSaver = window.DSaver || {};
       if (isEditing) {
         root.querySelectorAll(".stock-image-wrap.editable").forEach(function (el) {
           el.addEventListener("click", function () {
-            imageTarget = el.dataset.imgKind === "loco" ? { kind: "loco", id: el.dataset.imgKey } : { kind: "car", code: Number(el.dataset.imgKey) };
-            replaceInput.click();
+            const target = el.dataset.imgKind === "loco" ? { kind: "loco", id: el.dataset.imgKey } : { kind: "car", code: Number(el.dataset.imgKey) };
+            imagePrompt = { kind: "replace", target: target };
+            render(root, ctx);
           });
         });
         root.querySelectorAll("button[data-rename-kind]").forEach(function (btn) {
@@ -627,6 +665,28 @@ window.DSaver = window.DSaver || {};
         const impWi = root.querySelector("#stock-import-with");
         if (impWo) impWo.addEventListener("click", function () { execImport(false); });
         if (impWi) impWi.addEventListener("click", function () { execImport(true); });
+      }
+
+      // Image Format Guidelines Modal
+      const imgPromptBackdrop = root.querySelector("#stock-img-prompt-backdrop");
+      if (imgPromptBackdrop) {
+        const closeImgPrompt = function () { imagePrompt = null; render(root, ctx); };
+        imgPromptBackdrop.addEventListener("click", closeImgPrompt);
+        root.querySelector("#stock-img-prompt-card").addEventListener("click", function (e) { e.stopPropagation(); });
+        root.querySelector("#stock-img-prompt-cancel").addEventListener("click", closeImgPrompt);
+        root.querySelector("#stock-img-prompt-continue").addEventListener("click", function () {
+          const prompt = imagePrompt;
+          imagePrompt = null;
+          imgPromptBackdrop.remove();
+          if (!prompt) return;
+          if (prompt.kind === "add") {
+            const addInput = root.querySelector("#add-image-file");
+            if (addInput) addInput.click();
+          } else {
+            imageTarget = prompt.target;
+            replaceInput.click();
+          }
+        });
       }
     }
 

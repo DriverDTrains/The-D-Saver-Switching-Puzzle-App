@@ -27,13 +27,27 @@ window.DSaver = window.DSaver || {};
     let draftSessions = [];
     let draftImportedStock = null; // { locomotives, freightCars } | null
     let undoStack = []; // [{ sessions, importedStock }]
-    let confirmAction = null; // { kind: 'clear'|'reset'|'import', step: 'confirm'|'export' }
+    let confirmAction = null; // { kind: 'clear'|'reset'|'import', step: 'confirm'|'export', seedVariant?: 'default'|'driverD' }
     let pendingImport = null; // { parsed, fileName, scope: 'page'|'both'|'other' }
     let picker = null; // { kind, sessionId, currentId/colorCode/currentCode, anchorRect }
     let feedback = null; // { kind: 'info'|'error', text }
     const pageSize = 25;
+    let isAltPressed = false;
     let lastRoot = null;
     let lastCtx = null;
+
+    const RESET_TITLE_DEFAULT =
+      "Restore all operating sessions and rolling stock to the default seed data";
+    const RESET_TITLE_DRIVER_D =
+      "Restore all operating sessions and rolling stock to the Driver-D seed data";
+
+    function syncResetSeedTooltip() {
+      if (!lastRoot) return;
+      const btn = lastRoot.querySelector("#sessions-reset-btn");
+      if (btn) {
+        btn.title = isAltPressed ? RESET_TITLE_DRIVER_D : RESET_TITLE_DEFAULT;
+      }
+    }
 
     function onDocMouseDown(e) {
       if (!lastCtx || ns.getActiveTab() !== "sessions" || !picker) return;
@@ -48,14 +62,34 @@ window.DSaver = window.DSaver || {};
 
     function onKeyDown(e) {
       if (!lastCtx || ns.getActiveTab() !== "sessions") return;
+      if (isEditing && (e.key === "Alt" || e.altKey) && !isAltPressed) {
+        isAltPressed = true;
+        syncResetSeedTooltip();
+      }
       if (e.key === "Escape") {
         if (picker) { picker = null; render(lastRoot, lastCtx); }
         else if (confirmAction) { confirmAction = null; pendingImport = null; render(lastRoot, lastCtx); }
       }
     }
 
+    function onKeyUp(e) {
+      if (isAltPressed && (e.key === "Alt" || !e.altKey)) {
+        isAltPressed = false;
+        syncResetSeedTooltip();
+      }
+    }
+
+    function onWindowBlur() {
+      if (isAltPressed) {
+        isAltPressed = false;
+        syncResetSeedTooltip();
+      }
+    }
+
     document.addEventListener("mousedown", onDocMouseDown);
     window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("blur", onWindowBlur);
 
     function pushDraft(next, message, nextStock) {
       undoStack = undoStack.slice(-49).concat([{ sessions: draftSessions, importedStock: draftImportedStock }]);
@@ -176,17 +210,20 @@ window.DSaver = window.DSaver || {};
       let modalHtml = "";
       if (confirmAction) {
         if (confirmAction.step === "confirm") {
+          const isDriverDReset = confirmAction.kind === "reset" && confirmAction.seedVariant === "driverD";
           const titleHtml =
             confirmAction.kind === "clear"
               ? `${icon("trash", 18)} Clear All Sessions?`
               : confirmAction.kind === "reset"
-                ? `${icon("rotateCcw", 18)} Reset to Seed Data?`
+                ? `${icon("rotateCcw", 18)} ${isDriverDReset ? "Reset to Driver-D Seed Data?" : "Reset to Seed Data?"}`
                 : `${icon("upload", 18)} Import JSON Data?`;
           let descHtml = "";
           if (confirmAction.kind === "clear") {
             descHtml = `This will remove all <strong>${draftSessions.length}</strong> operating session${draftSessions.length === 1 ? "" : "s"} from the list. Are you sure you want to continue?`;
           } else if (confirmAction.kind === "reset") {
-            descHtml = "This will replace all current operating sessions and rolling stock with the default seed data. Are you sure you want to continue?";
+            descHtml = isDriverDReset
+              ? "This will replace all current operating sessions and rolling stock with the Driver-D seed data (seedData_DriverD.json). Are you sure you want to continue?"
+              : "This will replace all current operating sessions and rolling stock with the default seed data. Are you sure you want to continue?";
           } else if (pendingImport && pendingImport.parsed.hasSessions && pendingImport.parsed.hasStock) {
             const p = pendingImport.parsed;
             descHtml =
@@ -217,11 +254,14 @@ window.DSaver = window.DSaver || {};
             `  </div>` +
             `</div>`;
         } else {
+          const isDriverDReset = confirmAction.kind === "reset" && confirmAction.seedVariant === "driverD";
           const desc =
             confirmAction.kind === "clear"
               ? "Would you like to export your existing rolling stock and operating sessions as a JSON file before clearing all sessions?"
               : confirmAction.kind === "reset"
-                ? "Would you like to export your existing rolling stock and operating sessions as a JSON file before resetting to seed data?"
+                ? isDriverDReset
+                  ? "Would you like to export your existing rolling stock and operating sessions as a JSON file before resetting to Driver-D seed data (seedData_DriverD.json)?"
+                  : "Would you like to export your existing rolling stock and operating sessions as a JSON file before resetting to seed data?"
                 : "Would you like to export your existing rolling stock and operating sessions as a JSON file before replacing data with the imported file?";
           const withoutLabel =
             confirmAction.kind === "clear"
@@ -326,11 +366,11 @@ window.DSaver = window.DSaver || {};
         `      </div>` +
         `      <button type="button" class="btn btn-sm" id="sessions-order-btn">Order: ${newestFirst ? "Newest First" : "Oldest First"}</button>` +
         (!isEditing
-          ? `<button type="button" class="btn btn-primary btn-sm" id="sessions-edit-btn">${icon("pencil", 14)} Edit Sessions</button>`
-          : `<button type="button" class="btn btn-sm" id="sessions-export-btn">${icon("download", 14)} Export JSON</button>` +
-            `<button type="button" class="btn btn-sm" id="sessions-import-btn">${icon("upload", 14)} Import JSON</button>` +
+          ? `<button type="button" class="btn btn-primary btn-sm" id="sessions-edit-btn" title="Swap locomotives or freight cars, delete sessions, or import/export/reset session data">${icon("pencil", 14)} Edit Sessions</button>`
+          : `<button type="button" class="btn btn-sm" id="sessions-export-btn" title="Download a JSON backup of all operating sessions and rolling stock">${icon("download", 14)} Export JSON</button>` +
+            `<button type="button" class="btn btn-sm" id="sessions-import-btn" title="Load operating sessions and/or rolling stock from a JSON backup file">${icon("upload", 14)} Import JSON</button>` +
             `<input type="file" id="sessions-import-file" accept=".json,application/json" style="display:none;" />` +
-            `<button type="button" class="btn btn-sm" id="sessions-reset-btn">${icon("rotateCcw", 14)} Reset Seed</button>` +
+            `<button type="button" class="btn btn-sm" id="sessions-reset-btn" title="${isAltPressed ? RESET_TITLE_DRIVER_D : RESET_TITLE_DEFAULT}">${icon("rotateCcw", 14)} Reset Seed</button>` +
             `<button type="button" class="btn btn-sm btn-danger-outline" id="sessions-clear-btn" ${draftSessions.length === 0 ? "disabled" : ""}>${icon("trash", 14)} Clear All Sessions</button>` +
             `<button type="button" class="btn btn-sm" id="sessions-undo-btn" ${undoStack.length === 0 ? "disabled" : ""}>${icon("undo", 14)} Undo${undoStack.length > 0 ? ` (${undoStack.length})` : ""}</button>` +
             `<button type="button" class="btn btn-success btn-sm" id="sessions-save-btn">${icon("check", 14)} Save</button>` +
@@ -423,8 +463,18 @@ window.DSaver = window.DSaver || {};
           };
           reader.readAsText(file);
         });
-        root.querySelector("#sessions-reset-btn").addEventListener("click", function () {
-          feedback = null; picker = null; confirmAction = { kind: "reset", step: "confirm" }; render(root, ctx);
+        const resetBtn = root.querySelector("#sessions-reset-btn");
+        const syncAltFromPointer = function (e) {
+          if (e.altKey !== isAltPressed) {
+            isAltPressed = e.altKey;
+            syncResetSeedTooltip();
+          }
+        };
+        resetBtn.addEventListener("mouseenter", syncAltFromPointer);
+        resetBtn.addEventListener("mousemove", syncAltFromPointer);
+        resetBtn.addEventListener("click", function (e) {
+          const seedVariant = e.altKey ? "driverD" : "default";
+          feedback = null; picker = null; confirmAction = { kind: "reset", step: "confirm", seedVariant: seedVariant }; render(root, ctx);
         });
         root.querySelector("#sessions-clear-btn").addEventListener("click", function () {
           picker = null; confirmAction = { kind: "clear", step: "confirm" }; render(root, ctx);
@@ -574,11 +624,13 @@ window.DSaver = window.DSaver || {};
         if (contBtn) {
           contBtn.addEventListener("click", function () {
             if (confirmAction.kind === "reset" && draftSessions.length === 0) {
+              const variant = confirmAction.seedVariant || "default";
+              const seedLabel = variant === "driverD" ? "Driver-D seed data" : "seed data";
               confirmAction = null; isEditing = false; draftSessions = []; draftImportedStock = null; undoStack = []; picker = null; page = 0;
-              feedback = { kind: "info", text: "All sessions and rolling stock reset to seed data." };
-              callbacks.onResetAll();
+              feedback = { kind: "info", text: `All sessions and rolling stock reset to ${seedLabel}.` };
+              callbacks.onResetAll(variant);
             } else {
-              confirmAction = { kind: confirmAction.kind, step: "export" };
+              confirmAction = { kind: confirmAction.kind, step: "export", seedVariant: confirmAction.seedVariant };
               render(root, ctx);
             }
           });
@@ -593,9 +645,11 @@ window.DSaver = window.DSaver || {};
             pushDraft([], shouldExport ? "Exported backup JSON and cleared all sessions. Click Save to apply, or Undo to restore." : "Cleared all sessions. Click Save to apply, or Undo to restore.");
             render(root, ctx);
           } else if (k === "reset") {
+            const variant = confirmAction.seedVariant || "default";
+            const seedLabel = variant === "driverD" ? "Driver-D seed data" : "seed data";
             confirmAction = null; isEditing = false; draftSessions = []; draftImportedStock = null; undoStack = []; picker = null; page = 0;
-            feedback = { kind: "info", text: shouldExport ? "Exported backup JSON and reset all sessions and rolling stock to seed data." : "All sessions and rolling stock reset to seed data." };
-            callbacks.onResetAll();
+            feedback = { kind: "info", text: shouldExport ? `Exported backup JSON and reset all sessions and rolling stock to ${seedLabel}.` : `All sessions and rolling stock reset to ${seedLabel}.` };
+            callbacks.onResetAll(variant);
           } else if (k === "import" && pendingImport) {
             const p = pendingImport.parsed;
             const sc = pendingImport.scope;

@@ -262,9 +262,13 @@ window.DSaver = window.DSaver || {};
       else if (e.key === "4") handleTurnout("westYard");
       else if (e.key === "5") handleTurnout("eastYard");
       else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") { e.preventDefault(); handleUndo(); }
-      else if (!e.metaKey && !e.ctrlKey && !e.altKey && e.key.toLowerCase() === "z") {
+      else if (!e.metaKey && !e.ctrlKey && (e.key.toLowerCase() === "z" || (e.altKey && e.code === "KeyZ"))) {
         e.preventDefault();
-        handleLocoCouplers(e.shiftKey || e.key === "Z" ? "adjacentCar" : "loco");
+        if (e.altKey) {
+          handleLocoCouplers(e.shiftKey ? "thirdCar" : "secondCar");
+        } else {
+          handleLocoCouplers(e.shiftKey ? "adjacentCar" : "loco");
+        }
       }
     }
 
@@ -481,7 +485,7 @@ window.DSaver = window.DSaver || {};
         `  <img class="hero-strip-img" src="./assets/hero-yard.jpg" alt="Rail Yard" />` +
         `  <div class="hero-strip-body">` +
         `    <h1>The D-Saver — Locomotive 6-Car Switching Puzzle</h1>` +
-        `    <p>Rearrange the six freight cars from Inbound Start to Outbound Goal within the puzzle borders. Click turnouts and couplers on the track, or use ← / →, 1–5 (turnouts), and z / Shift+Z (couplers).</p>` +
+        `    <p>Rearrange the six freight cars from Inbound Start to Outbound Goal within the puzzle borders. Click turnouts and couplers on the track, or use ← / →, 1–5 (turnouts), and Z / Shift+Z / Alt(Opt)+Z / Alt(Opt)+Shift+Z (couplers).</p>` +
         `  </div>` +
         `</div>` +
 
@@ -498,8 +502,8 @@ window.DSaver = window.DSaver || {};
           : "") +
         `    </div>` +
         `    <div style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap;">` +
-        `      <button type="button" class="btn btn-sm ${mode === "play" ? "btn-primary" : ""}" id="mode-play-btn">${icon("gamepad", 15)} Interactive Play</button>` +
-        `      <button type="button" class="btn btn-sm ${mode === "reference" ? "btn-primary" : ""}" id="mode-ref-btn">${icon("eye", 15)} Reference View</button>` +
+        `      <button type="button" class="btn btn-sm ${mode === "play" ? "btn-primary" : ""}" id="mode-play-btn" title="Show the playable switching layout to move cars, throw turnouts, and toggle couplers">${icon("gamepad", 15)} Interactive Play</button>` +
+        `      <button type="button" class="btn btn-sm ${mode === "reference" ? "btn-primary" : ""}" id="mode-ref-btn" title="Hide the playable layout and show only the Inbound (Start) and Outbound (Goal) diagrams">${icon("eye", 15)} Reference View</button>` +
         `      <label style="display:inline-flex; align-items:center; gap:0.35rem; font-size:0.8rem; cursor:pointer;">` +
         `        <input type="checkbox" id="toggle-spot-guides" ${showSpotGuides ? "checked" : ""} /> Spot labels` +
         `      </label>` +
@@ -532,7 +536,7 @@ window.DSaver = window.DSaver || {};
             `</div>`
           : `<div style="display:flex; align-items:center; gap:0.75rem; flex-wrap:wrap;">` +
             `  <span style="font-size:0.78rem; color:var(--text-muted);">Ordered by Outbound position · Hover cars on track for full names</span>` +
-            `  <button type="button" class="btn btn-sm" id="edit-consist-btn">${icon("pencil", 14)} Edit Consist</button>` +
+            `  <button type="button" class="btn btn-sm" id="edit-consist-btn" title="Replace the locomotive or freight cars assigned to this session">${icon("pencil", 14)} Edit Consist</button>` +
             `</div>`) +
         `  </div>` +
         `  <div class="consist-strip" id="consist-strip">${locoUnitHtml}${carUnitsHtml}</div>` +
