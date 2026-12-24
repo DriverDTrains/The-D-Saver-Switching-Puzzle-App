@@ -341,6 +341,20 @@ window.DSaver = window.DSaver || {};
     });
   };
 
+  const LOCO_COUPLER_OFFSET = {
+    loco: 0,
+    adjacentCar: 1,
+    secondCar: 2,
+    thirdCar: 3,
+  };
+
+  const LOCO_COUPLER_EMPTY_MESSAGE = {
+    loco: "No adjacent car coupler at the locomotive to toggle.",
+    adjacentCar: "No outer coupler on a car next to the locomotive to toggle.",
+    secondCar: "No coupler between the 2nd and 3rd car from the locomotive to toggle.",
+    thirdCar: "No coupler between the 3rd and 4th car from the locomotive to toggle.",
+  };
+
   ns.toggleLocoCouplers = function (state, target, targetOutboundSpots) {
     const locoNode = ns.findLocoNode(state.occupants);
     if (!locoNode) {
@@ -350,31 +364,29 @@ window.DSaver = window.DSaver || {};
       };
     }
 
-    const pairsToToggle = [];
-    const left1 = getNeighbor(locoNode, "left", state.turnouts);
-    const right1 = getNeighbor(locoNode, "right", state.turnouts);
+    const offset = LOCO_COUPLER_OFFSET[target] || 0;
+    const findPairAtOffset = function (dir) {
+      let inner = locoNode;
+      for (let step = 0; step < offset; step++) {
+        const nextNode = getNeighbor(inner, dir, state.turnouts);
+        if (!nextNode || !state.occupants[nextNode]) return null;
+        inner = nextNode;
+      }
+      const outer = getNeighbor(inner, dir, state.turnouts);
+      if (!outer || !state.occupants[outer]) return null;
+      return dir === "left" ? [outer, inner] : [inner, outer];
+    };
 
-    if (target === "loco") {
-      if (left1 && state.occupants[left1]) pairsToToggle.push([left1, locoNode]);
-      if (right1 && state.occupants[right1]) pairsToToggle.push([locoNode, right1]);
-    } else {
-      if (left1 && state.occupants[left1]) {
-        const left2 = getNeighbor(left1, "left", state.turnouts);
-        if (left2 && state.occupants[left2]) pairsToToggle.push([left2, left1]);
-      }
-      if (right1 && state.occupants[right1]) {
-        const right2 = getNeighbor(right1, "right", state.turnouts);
-        if (right2 && state.occupants[right2]) pairsToToggle.push([right1, right2]);
-      }
-    }
+    const pairsToToggle = [];
+    const leftPair = findPairAtOffset("left");
+    const rightPair = findPairAtOffset("right");
+    if (leftPair) pairsToToggle.push(leftPair);
+    if (rightPair) pairsToToggle.push(rightPair);
 
     if (pairsToToggle.length === 0) {
       return {
         next: Object.assign({}, state, {
-          lastMessage:
-            target === "loco"
-              ? "No adjacent car coupler at the locomotive to toggle."
-              : "No outer coupler on a car next to the locomotive to toggle.",
+          lastMessage: LOCO_COUPLER_EMPTY_MESSAGE[target] || LOCO_COUPLER_EMPTY_MESSAGE.loco,
         }),
         changed: false,
       };

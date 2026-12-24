@@ -136,8 +136,8 @@ window.DSaver = window.DSaver || {};
         persist();
         render();
       },
-      onResetAll: function () {
-        workspace = repository.resetToSeed();
+      onResetAll: function (variant) {
+        workspace = repository.resetToSeed(variant);
         rerollCandidate();
         render();
       },
