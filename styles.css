@@ -813,3 +813,13 @@ table.data-table tr.selected-row td {
   border-color: var(--bg-rail-accent);
   background: #ffffff;
 }
+
+.app-footer {
+  padding: 0 1.25rem 1.75rem;
+  text-align: center;
+  font-size: 0.74rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+  text-transform: uppercase;
+}

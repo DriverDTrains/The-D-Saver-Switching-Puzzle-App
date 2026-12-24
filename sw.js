@@ -1,5 +1,5 @@
 /* Hand-written Service Worker for The D-Saver (no vite-plugin-pwa required) */
-const CACHE_NAME = "d-saver-vanilla-v1";
+const CACHE_NAME = "d-saver-vanilla-v2";
 
 const CORE_ASSETS = [
   "./",
@@ -17,6 +17,7 @@ const CORE_ASSETS = [
   "./assets/telegraph.gif",
   "./assets/track-layout.png",
   "./js/seedData.js",
+  "./js/seedData_DriverD.js",
   "./js/icons.js",
   "./js/types.js",
   "./js/trackGraph.js",
